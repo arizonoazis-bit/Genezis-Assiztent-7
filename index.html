@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Genesis — Голосовой ИИ (Groq)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #0a0a0f;
+    color: #e8e8f0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 680px;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 2rem;
+  }
+
+  .header h1 {
+    font-size: 36px;
+    font-weight: 300;
+    letter-spacing: 0.3em;
+    color: #fff;
+    text-transform: uppercase;
+  }
+
+  .header p {
+    font-size: 13px;
+    color: #555570;
+    margin-top: 6px;
+    letter-spacing: 0.05em;
+  }
+
+  .orb-wrap {
+    display: flex;
+    justify-content: center;
+    margin: 2rem 0;
+  }
+
+  .orb {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #3a6ff7, #1a1a8c 60%, #0a0a2a);
+    box-shadow: 0 0 40px rgba(58,111,247,0.3), 0 0 80px rgba(58,111,247,0.1);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+    position: relative;
+    border: none;
+    outline: none;
+  }
+
+  .orb:hover {
+    box-shadow: 0 0 60px rgba(58,111,247,0.5), 0 0 100px rgba(58,111,247,0.2);
+    transform: scale(1.05);
+  }
+
+  .orb.listening {
+    animation: orbPulse 1.5s ease-in-out infinite;
+    background: radial-gradient(circle at 35% 35%, #f74545, #8c1a1a 60%, #2a0a0a);
+    box-shadow: 0 0 60px rgba(247,69,69,0.5), 0 0 100px rgba(247,69,69,0.2);
+  }
+
+  .orb.speaking {
+    animation: orbSpeak 0.8s ease-in-out infinite alternate;
+    background: radial-gradient(circle at 35% 35%, #45f7a0, #1a8c55 60%, #0a2a1a);
+    box-shadow: 0 0 60px rgba(69,247,160,0.5), 0 0 100px rgba(69,247,160,0.2);
+  }
+
+  .orb.thinking {
+    animation: orbThink 1s linear infinite;
+    background: radial-gradient(circle at 35% 35%, #f7c545, #8c6f1a 60%, #2a1e0a);
+    box-shadow: 0 0 60px rgba(247,197,69,0.4);
+  }
+
+  @keyframes orbPulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 60px rgba(247,69,69,0.5); }
+    50% { transform: scale(1.08); box-shadow: 0 0 90px rgba(247,69,69,0.7); }
+  }
+  @keyframes orbSpeak {
+    0% { transform: scale(1); }
+    100% { transform: scale(1.06); }
+  }
+  @keyframes orbThink {
+    0% { filter: hue-rotate(0deg); }
+    100% { filter: hue-rotate(30deg); }
+  }
+
+  .orb svg { width: 40px; height: 40px; }
+
+  .status {
+    text-align: center;
+    font-size: 14px;
+    color: #6666aa;
+    margin-bottom: 1.5rem;
+    min-height: 22px;
+    letter-spacing: 0.03em;
+    transition: color 0.3s;
+  }
+  .status.active { color: #aaaaee; }
+
+  .chat-box {
+    background: #111118;
+    border: 1px solid #1e1e30;
+    border-radius: 16px;
+    height: 260px;
+    overflow-y: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 1rem;
+    scrollbar-width: thin;
+    scrollbar-color: #222235 transparent;
+  }
+
+  .chat-box::-webkit-scrollbar { width: 4px; }
+  .chat-box::-webkit-scrollbar-thumb { background: #222235; border-radius: 2px; }
+
+  .msg {
+    max-width: 80%;
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .msg.user {
+    align-self: flex-end;
+    background: #1a2a6c;
+    color: #c8d8ff;
+    border-bottom-right-radius: 3px;
+  }
+
+  .msg.assistant {
+    align-self: flex-start;
+    background: #161620;
+    color: #d8d8f0;
+    border: 1px solid #222238;
+    border-bottom-left-radius: 3px;
+  }
+
+  .msg.system {
+    align-self: center;
+    background: none;
+    color: #404060;
+    font-size: 12px;
+    font-style: italic;
+  }
+
+  .typing {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 14px;
+    align-self: flex-start;
+    background: #161620;
+    border: 1px solid #222238;
+    border-radius: 14px;
+    border-bottom-left-radius: 3px;
+  }
+
+  .dot {
+    width: 6px; height: 6px;
+    background: #5555aa;
+    border-radius: 50%;
+    animation: bounce 1.2s infinite;
+  }
+  .dot:nth-child(2) { animation-delay: 0.2s; }
+  .dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%,60%,100% { transform: translateY(0); }
+    30% { transform: translateY(-6px); }
+  }
+
+  .bottom-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .text-input {
+    flex: 1;
+    background: #111118;
+    border: 1px solid #1e1e30;
+    border-radius: 24px;
+    padding: 10px 16px;
+    font-size: 14px;
+    color: #e8e8f0;
+    outline: none;
+    font-family: inherit;
+    transition: border-color 0.2s;
+  }
+  .text-input:focus { border-color: #3a3a6a; }
+  .text-input::placeholder { color: #333355; }
+
+  .send-btn {
+    background: #1a1a30;
+    border: 1px solid #2a2a4a;
+    border-radius: 24px;
+    padding: 10px 18px;
+    color: #8888cc;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .send-btn:hover { background: #222238; color: #aaaaee; }
+
+  .settings {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .settings label { font-size: 12px; color: #444465; white-space: nowrap; }
+
+  select {
+    background: #111118;
+    border: 1px solid #1e1e30;
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 12px;
+    color: #8888bb;
+    outline: none;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #444465;
+    cursor: pointer;
+    margin-left: auto;
+  }
+  .toggle input { cursor: pointer; accent-color: #3a6ff7; }
+
+  .interim {
+    text-align: center;
+    font-size: 13px;
+    color: #445;
+    min-height: 20px;
+    margin-top: 6px;
+    font-style: italic;
+  }
+
+  .key-section {
+    background: #111118;
+    border: 1px solid #1e1e30;
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 1rem;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .key-section input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    font-size: 13px;
+    color: #8888bb;
+    font-family: monospace;
+  }
+  .key-section input::placeholder { color: #333355; }
+  .key-label { font-size: 11px; color: #333355; white-space: nowrap; }
+  .key-save-btn {
+    background: #1a2a6c;
+    border: 1px solid #3a5acc;
+    border-radius: 8px;
+    padding: 5px 12px;
+    color: #c8d8ff;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .key-save-btn:hover { background: #223380; }
+  .key-status { font-size: 11px; white-space: nowrap; }
+  .key-status.ok { color: #45f7a0; }
+  .key-status.err { color: #f74545; }
+
+  .mic-permission-btn {
+    display: none;
+    margin: 10px auto 0;
+    padding: 10px 24px;
+    background: #1a2a6c;
+    border: 1px solid #3a5acc;
+    border-radius: 24px;
+    color: #c8d8ff;
+    font-size: 14px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .mic-permission-btn:hover { background: #223380; border-color: #5577ff; }
+  .mic-permission-btn.visible { display: block; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <h1>Genesis</h1>
+    <p>Голосовой ИИ-ассистент · бесплатно на Groq</p>
+  </div>
+
+  <div class="key-section">
+    <span class="key-label">Groq API Key</span>
+    <input type="password" id="apiKeyInput" placeholder="sk-..." autocomplete="off" />
+    <span class="key-status" id="keyStatus"></span>
+    <button class="key-save-btn" onclick="saveKey()">Сохранить</button>
+    <button class="key-save-btn" onclick="testKey()" style="background:#0a2a1a;border-color:#1a6c3a;color:#45f7a0;">Проверить соединение</button>
+  </div>
+
+  <div class="settings">
+    <label>Модель</label>
+    <select id="modelSelect">
+      <option value="llama-3.3-70b-versatile" selected>Llama 3.3 70B</option>
+      <option value="llama-3.1-8b-instant">Llama 3.1 8B (быстрый)</option>
+      <option value="mixtral-8x7b-32768">Mixtral 8x7B</option>
+      <option value="gemma2-9b-it">Gemma 2 9B</option>
+    </select>
+    <label>Голос</label>
+    <select id="voiceSelect"></select>
+    <label class="toggle">
+      <input type="checkbox" id="voiceEnabled" checked>
+      Озвучивать
+    </label>
+  </div>
+
+  <div class="chat-box" id="chatBox">
+    <div class="msg system">Genesis готов — нажми на шар или просто говори</div>
+  </div>
+
+  <div class="orb-wrap">
+    <button class="orb" id="orb" title="Нажми чтобы говорить">
+      <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="17" y="6" width="6" height="16" rx="3" fill="white" opacity="0.9"/>
+        <path d="M10 20c0 5.523 4.477 10 10 10s10-4.477 10-10" stroke="white" stroke-width="2" stroke-linecap="round" opacity="0.9"/>
+        <line x1="20" y1="30" x2="20" y2="36" stroke="white" stroke-width="2" stroke-linecap="round" opacity="0.9"/>
+        <line x1="14" y1="36" x2="26" y2="36" stroke="white" stroke-width="2" stroke-linecap="round" opacity="0.9"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="status" id="status">Нажми на шар чтобы начать разговор</div>
+  <div class="interim" id="interim"></div>
+  <button class="mic-permission-btn" id="permBtn" onclick="requestMicPermission()">🎙️ Разрешить доступ к микрофону</button>
+
+  <div class="bottom-row">
+    <input type="text" class="text-input" id="textInput" placeholder="Или напечатай сообщение..." />
+    <button class="send-btn" id="sendBtn">↑</button>
+  </div>
+</div>
+
+<script>
+const orb = document.getElementById('orb');
+const chatBox = document.getElementById('chatBox');
+const statusEl = document.getElementById('status');
+const interimEl = document.getElementById('interim');
+const voiceSelect = document.getElementById('voiceSelect');
+const voiceEnabled = document.getElementById('voiceEnabled');
+const textInput = document.getElementById('textInput');
+const sendBtn = document.getElementById('sendBtn');
+const permBtn = document.getElementById('permBtn');
+const apiKeyInput = document.getElementById('apiKeyInput');
+const keyStatus = document.getElementById('keyStatus');
+
+let API_KEY = localStorage.getItem('genesis_groq_key') || '';
+
+function saveKey() {
+  const val = apiKeyInput.value.trim().replace(/[^\x20-\x7E]/g, '');
+  if (!val) { keyStatus.textContent = 'Введи ключ'; keyStatus.className = 'key-status err'; return; }
+  if (!val.startsWith('gsk_')) { keyStatus.textContent = 'Ключ должен начинаться с gsk_'; keyStatus.className = 'key-status err'; return; }
+  API_KEY = val;
+  localStorage.setItem('genesis_groq_key', val);
+  apiKeyInput.value = '';
+  keyStatus.textContent = '✓ Сохранён';
+  keyStatus.className = 'key-status ok';
+  setTimeout(() => { keyStatus.textContent = '✓ Ключ загружен'; }, 3000);
+}
+
+apiKeyInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveKey(); });
+
+if (API_KEY) {
+  keyStatus.textContent = '✓ Ключ загружен';
+  keyStatus.className = 'key-status ok';
+}
+
+
+function testKey() {
+  const k = (API_KEY || '').replace(/[\x00-\x1F\x80-\xFF]/g, '').trim();
+  if (!k) { keyStatus.textContent = 'Ключ не введён!'; keyStatus.className = 'key-status err'; return; }
+  keyStatus.textContent = 'Проверяю...';
+  keyStatus.className = 'key-status ok';
+  fetch('https://api.groq.com/openai/v1/models', {
+    headers: { 'Authorization': 'Bearer ' + k }
+  }).then(r => r.json()).then(d => {
+    if (d.error) { keyStatus.textContent = '❌ ' + d.error.message.slice(0,50); keyStatus.className = 'key-status err'; }
+    else { keyStatus.textContent = '✓ Ключ работает!'; keyStatus.className = 'key-status ok'; }
+  }).catch(e => { keyStatus.textContent = '❌ ' + e.message.slice(0,50); keyStatus.className = 'key-status err'; });
+}
+
+function requestMicPermission() {
+  navigator.mediaDevices.getUserMedia({ audio: true })
+    .then(stream => {
+      stream.getTracks().forEach(t => t.stop());
+      permBtn.classList.remove('visible');
+      setStatus('Микрофон разрешён!', true);
+      setTimeout(() => startListening(), 300);
+    })
+    .catch(() => {
+      setStatus('⚠️ Доступ к микрофону отклонён. Разреши в настройках браузера.');
+    });
+}
+
+let history = [];
+let recognition = null;
+let isListening = false;
+let isSpeaking = false;
+let voices = [];
+
+function loadVoices() {
+  const all = speechSynthesis.getVoices();
+  voices = all.filter(v => v.lang.startsWith('ru'));
+  if (!voices.length) voices = all;
+  voiceSelect.innerHTML = '';
+  voices.forEach((v, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = v.name;
+    voiceSelect.appendChild(opt);
+  });
+}
+speechSynthesis.onvoiceschanged = loadVoices;
+loadVoices();
+
+function setStatus(msg, active) {
+  statusEl.textContent = msg;
+  statusEl.className = 'status' + (active ? ' active' : '');
+}
+
+function addMsg(role, text) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + role;
+  el.textContent = text;
+  chatBox.appendChild(el);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function addTyping() {
+  const el = document.createElement('div');
+  el.className = 'typing';
+  el.id = 'typing';
+  el.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+  chatBox.appendChild(el);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+function removeTyping() {
+  const t = document.getElementById('typing');
+  if (t) t.remove();
+}
+
+function speak(text, onDone) {
+  if (!voiceEnabled.checked) { if (onDone) onDone(); return; }
+  speechSynthesis.cancel();
+  isSpeaking = true;
+  orb.className = 'orb speaking';
+  setStatus('Genesis говорит...', true);
+  const utt = new SpeechSynthesisUtterance(text);
+  const vi = parseInt(voiceSelect.value);
+  if (voices[vi]) utt.voice = voices[vi];
+  utt.rate = 1.05;
+  utt.onend = utt.onerror = () => {
+    isSpeaking = false;
+    orb.className = 'orb';
+    if (onDone) onDone();
+  };
+  speechSynthesis.speak(utt);
+}
+
+async function sendMessage(text) {
+  if (!text.trim()) return;
+  stopListening();
+  interimEl.textContent = '';
+  addMsg('user', text);
+  history.push({ role: 'user', content: text });
+  textInput.value = '';
+  addTyping();
+  orb.className = 'orb thinking';
+  setStatus('Genesis думает...', true);
+
+  try {
+    if (!API_KEY) {
+      addMsg('system', '❌ Введи OpenAI API ключ (начинается с sk-)');
+      orb.className = 'orb';
+      setStatus('');
+      return;
+    }
+    const cleanKey = API_KEY.replace(/[^\x20-\x7E]/g, '').trim();
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + cleanKey
+      },
+      body: JSON.stringify({
+        model: document.getElementById('modelSelect').value,
+        messages: [
+          { role: 'system', content: 'Ты голосовой ИИ-ассистент по имени Genesis. Отвечай кратко и дружелюбно. Говори на том языке, на котором к тебе обращаются.' },
+          ...history
+        ]
+      })
+    });
+
+    const data = await res.json();
+    removeTyping();
+
+    if (data.error) {
+      addMsg('system', '❌ ' + data.error.message);
+      orb.className = 'orb';
+      setStatus('Ошибка API — проверь ключ');
+      return;
+    }
+
+    const reply = data.choices[0].message.content;
+    history.push({ role: 'assistant', content: reply });
+    addMsg('assistant', reply);
+
+    speak(reply, () => {
+      setStatus('Нажми на шар или говори...', false);
+      startListening();
+    });
+
+  } catch(e) {
+    removeTyping();
+    addMsg('system', '❌ Ошибка: ' + e.message);
+    orb.className = 'orb';
+    setStatus('Ошибка соединения');
+    setTimeout(() => startListening(), 1000);
+  }
+}
+
+function startListening() {
+  if (isListening || isSpeaking) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { setStatus('⚠️ Используй Chrome — он поддерживает микрофон'); return; }
+
+  recognition = new SR();
+  recognition.lang = 'ru-RU';
+  recognition.interimResults = true;
+  recognition.continuous = false;
+
+  recognition.onstart = () => {
+    isListening = true;
+    orb.className = 'orb listening';
+    setStatus('🎙️ Слушаю... говори', true);
+  };
+
+  recognition.onresult = (e) => {
+    let interim = '', final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript;
+      else interim += e.results[i][0].transcript;
+    }
+    interimEl.textContent = final || interim;
+    if (final) {
+      interimEl.textContent = '';
+      stopListening();
+      sendMessage(final);
+    }
+  };
+
+  recognition.onerror = (e) => {
+    stopListening();
+    if (e.error === 'no-speech') {
+      setTimeout(() => startListening(), 500);
+    } else if (e.error === 'not-allowed') {
+      setStatus('⚠️ Разреши доступ к микрофону в браузере!');
+      permBtn.classList.add('visible');
+    } else {
+      setStatus('Ошибка микрофона: ' + e.error);
+      setTimeout(() => startListening(), 1000);
+    }
+  };
+
+  recognition.onend = () => {
+    isListening = false;
+    if (!isSpeaking) orb.className = 'orb';
+  };
+
+  try { recognition.start(); } catch(e) {}
+}
+
+function stopListening() {
+  isListening = false;
+  if (recognition) { try { recognition.stop(); } catch(e){} recognition = null; }
+}
+
+orb.addEventListener('click', () => {
+  if (isListening) stopListening();
+  else startListening();
+});
+
+sendBtn.addEventListener('click', () => sendMessage(textInput.value));
+textInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(textInput.value); });
+
+window.addEventListener('load', () => {
+  setTimeout(() => startListening(), 800);
+});
+</script>
+</body>
+</html>
